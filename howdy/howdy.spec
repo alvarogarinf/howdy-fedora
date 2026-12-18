@@ -1,13 +1,12 @@
-# Upstream never tagged 3.0.0; this is the "Release 3.0.0" merge commit on master
-%global commit          d3ab99382f88f043d15f15c1450ab69433892a1c
-%global shortcommit     %(c=%{commit}; echo ${c:0:7})
 %global models_commit   fd81b6308a6a73d4ce08859eb2f4b628a21e27a2
 %global models_url      https://github.com/davisking/dlib-models/raw/%{models_commit}
 %global selinuxtype     targeted
+# howdy-gtk is a separate meson project next to it, not packaged here
+%global _vpath_srcdir   howdy
 
 Name:           howdy
-Version:        3.0.0
-Release:        11%{?dist}
+Version:        3.0.2
+Release:        1%{?dist}
 Summary:        Windows Hello style facial authentication for Linux
 
 # howdy: MIT
@@ -15,8 +14,7 @@ Summary:        Windows Hello style facial authentication for Linux
 # dlib models (howdy-data): CC0-1.0
 License:        MIT AND (GPL-2.0-or-later OR BSD-3-Clause)
 URL:            https://github.com/boltgolt/howdy
-Source0:        %{url}/archive/%{commit}/%{name}-%{shortcommit}.tar.gz
-Source1:        howdy.te
+Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 Source2:        README.fedora
 Source10:       %{models_url}/shape_predictor_5_face_landmarks.dat.bz2
 Source11:       %{models_url}/dlib_face_recognition_resnet_model_v1.dat.bz2
@@ -88,13 +86,13 @@ lock screens with SELinux in enforcing mode.
 
 
 %prep
-%autosetup -p1 -n %{name}-%{commit}
+%autosetup -p1
 for f in %{SOURCE10} %{SOURCE11} %{SOURCE12}; do
     bzip2 -dc "$f" > "howdy/src/dlib-data/$(basename "$f" .bz2)"
 done
 cp -p %{SOURCE13} dlib-models-LICENSE
 mkdir selinux
-cp -p %{SOURCE1} selinux/
+cp -p howdy/src/selinux/howdy.te selinux/
 cp -p %{SOURCE2} .
 
 
@@ -106,10 +104,12 @@ cp -p %{SOURCE2} .
     -Ddlib_data_dir=%{_datadir}/%{name}/dlib-data \
     -Dpython_path=%{python3} \
     -Dinstall_in_site_packages=false \
-    -Dwith_polkit=false \
+    -Dinstall_config=false \
     -Dinstall_pam_config=false
 %meson_build
 
+# Upstream's install_selinux_module skips the refpolicy Makefile and installs
+# outside the per-policy-type directory that %%selinux_modules_install expects
 %make_build -C selinux -f %{_datadir}/selinux/devel/Makefile howdy.pp
 bzip2 -9 selinux/howdy.pp
 
@@ -121,15 +121,10 @@ bzip2 -9 selinux/howdy.pp
 rm %{buildroot}%{_datadir}/%{name}/dlib-data/{install.sh,Readme.md}
 install -p -m 0644 howdy/src/dlib-data/*.dat %{buildroot}%{_datadir}/%{name}/dlib-data/
 
-# howdy-gtk needs python3dist(elevate), which Fedora does not ship;
-# compare.py runs fine without it
-rm -r %{buildroot}%{_bindir}/%{name}-gtk \
-      %{buildroot}%{_datadir}/%{name}-gtk
-
-# meson skips config.ini if the build host already has one, and installs
-# config.ini and the bash completion 0744
+# meson would install config.ini 0744, and skip it if the build host has one
 install -D -p -m 0644 howdy/src/config.ini %{buildroot}%{_sysconfdir}/%{name}/config.ini
 install -d -m 0755 %{buildroot}%{_sysconfdir}/%{name}/models
+# meson installs it 0744
 chmod 0644 %{buildroot}%{bash_completions_dir}/%{name}
 # Completions are sourced, not executed
 sed -i '1{/^#!/d}' %{buildroot}%{bash_completions_dir}/%{name}
@@ -174,8 +169,8 @@ assert descriptor.shape == (128,)
 assert np.isfinite(descriptor).all()
 print("dlib", dlib.__version__, "OpenCV", cv2.__version__, "NumPy", np.__version__)
 EOF
-grep -q '"%{_datadir}/%{name}/compare.py"' %{_vpath_builddir}/howdy/src/pam/paths.hh
-grep -q '"%{python3}"' %{_vpath_builddir}/howdy/src/pam/paths.hh
+grep -q '"%{_datadir}/%{name}/compare.py"' %{_vpath_builddir}/src/pam/paths.hh
+grep -q '"%{python3}"' %{_vpath_builddir}/src/pam/paths.hh
 
 # Rubberstamps with throwaway stamps: loading must not use deprecated
 # importlib APIs, and a stamp that raises must reject (exit 15), not pass
@@ -255,6 +250,11 @@ fi
 
 
 %changelog
+* Fri Dec 18 2026 Alvaro Garcia Infante <alvarogarciainfante@gmail.com> - 3.0.2-1
+- Update to 3.0.2, built from the upstream release tag
+- Build the SELinux module from upstream's howdy.te, which has the same rule
+- Rebase the invalid stamp rules patch; upstream now uses a raw regex string
+
 * Sat Nov 14 2026 Alvaro Garcia Infante <alvarogarciainfante@gmail.com> - 3.0.0-11
 - Check the system Python, dlib, NumPy, OpenCV and all shipped models at build time
 - Document Fedora 44/45 builds, COPR chroots and recovery after a Fedora upgrade

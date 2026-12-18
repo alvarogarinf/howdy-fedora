@@ -1,6 +1,6 @@
 # howdy-fedora
 
-RPM packaging of [Howdy](https://github.com/boltgolt/howdy) 3.0.0 (Windows
+RPM packaging of [Howdy](https://github.com/boltgolt/howdy) 3.0.2 (Windows
 Hello style face authentication through PAM) for Fedora 44 and 45 (x86_64),
 published as a COPR repository. This repository contains only build recipes;
 sources are downloaded from upstream. Rawhide builds are also maintained
